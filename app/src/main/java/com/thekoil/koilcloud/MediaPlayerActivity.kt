@@ -3,12 +3,12 @@ package com.thekoil.koilcloud
 import android.os.Bundle
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.thekoil.koilcloud.api.ApiClient
+import kotlinx.coroutines.launch
 
 class MediaPlayerActivity : AppCompatActivity() {
 
@@ -29,6 +29,9 @@ class MediaPlayerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        ApiClient.init(applicationContext)
+
         setContentView(R.layout.activity_media_player)
 
         title = findViewById(R.id.playerTitle)
@@ -49,14 +52,7 @@ class MediaPlayerActivity : AppCompatActivity() {
             }
         }
 
-        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
-            .setDefaultRequestProperties(ApiClient.authHeaders())
-
-        val mediaSourceFactory = DefaultMediaSourceFactory(httpDataSourceFactory)
-
-        player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(mediaSourceFactory)
-            .build()
+        player = ExoPlayer.Builder(this).build()
 
         findViewById<PlayerView>(R.id.playerView).player = player
 
@@ -81,11 +77,21 @@ class MediaPlayerActivity : AppCompatActivity() {
         val name = mediaNames.getOrNull(currentIndex).orEmpty()
         title.text = name
 
-        val url = ApiClient.downloadUrl(id)
-        player?.apply {
-            setMediaItem(MediaItem.fromUri(url))
-            prepare()
-            playWhenReady = true
+        lifecycleScope.launch {
+            val url = ApiClient.getDownloadUrl(id)
+            if (url.isNullOrBlank()) {
+                android.widget.Toast.makeText(
+                    this@MediaPlayerActivity,
+                    "Не удалось загрузить",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+                return@launch
+            }
+            player?.apply {
+                setMediaItem(MediaItem.fromUri(url))
+                prepare()
+                playWhenReady = true
+            }
         }
     }
 

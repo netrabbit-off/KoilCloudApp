@@ -6,15 +6,16 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.DataSource
 import com.bumptech.glide.load.engine.GlideException
-import com.bumptech.glide.load.model.GlideUrl
-import com.bumptech.glide.load.model.LazyHeaders
 import com.bumptech.glide.request.RequestListener
 import com.bumptech.glide.request.target.Target
 import com.thekoil.koilcloud.api.ApiClient
+import kotlinx.coroutines.launch
 
 class ImagePreviewActivity : AppCompatActivity() {
 
@@ -78,46 +79,41 @@ class ImagePreviewActivity : AppCompatActivity() {
         val id = mediaIds.getOrNull(currentIndex) ?: return
         val name = mediaNames.getOrNull(currentIndex).orEmpty()
         title.text = name
-
-        val imageUrl = ApiClient.downloadUrl(id)
-        val token = ApiClient.accessToken()
-        val loadModel: Any = if (token.isNullOrBlank()) {
-            imageUrl
-        } else {
-            GlideUrl(
-                imageUrl,
-                LazyHeaders.Builder()
-                    .addHeader("Authorization", "Bearer $token")
-                    .build()
-            )
-        }
-
         progress.visibility = View.VISIBLE
 
-        Glide.with(this)
-            .load(loadModel)
-            .listener(object : RequestListener<Drawable> {
-                override fun onLoadFailed(
-                    e: GlideException?,
-                    model: Any?,
-                    target: Target<Drawable>,
-                    isFirstResource: Boolean
-                ): Boolean {
-                    progress.visibility = View.GONE
-                    return false
-                }
+        lifecycleScope.launch {
+            val url = ApiClient.getDownloadUrl(id)
+            if (url.isNullOrBlank()) {
+                progress.visibility = View.GONE
+                Toast.makeText(this@ImagePreviewActivity, "Не удалось загрузить", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
 
-                override fun onResourceReady(
-                    resource: Drawable,
-                    model: Any,
-                    target: Target<Drawable>?,
-                    dataSource: DataSource,
-                    isFirstResource: Boolean
-                ): Boolean {
-                    progress.visibility = View.GONE
-                    return false
-                }
-            })
-            .into(imageView)
+            Glide.with(this@ImagePreviewActivity)
+                .load(url)
+                .listener(object : RequestListener<Drawable> {
+                    override fun onLoadFailed(
+                        e: GlideException?,
+                        model: Any?,
+                        target: Target<Drawable>,
+                        isFirstResource: Boolean
+                    ): Boolean {
+                        progress.visibility = View.GONE
+                        return false
+                    }
+
+                    override fun onResourceReady(
+                        resource: Drawable,
+                        model: Any,
+                        target: Target<Drawable>?,
+                        dataSource: DataSource,
+                        isFirstResource: Boolean
+                    ): Boolean {
+                        progress.visibility = View.GONE
+                        return false
+                    }
+                })
+                .into(imageView)
+        }
     }
 }

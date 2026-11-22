@@ -6,11 +6,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
-import com.bumptech.glide.Glide
-import com.bumptech.glide.load.model.GlideUrl
-import com.bumptech.glide.load.model.LazyHeaders
 import com.thekoil.koilcloud.R
-import com.thekoil.koilcloud.api.ApiClient
 import com.thekoil.koilcloud.model.FileItem
 import com.thekoil.koilcloud.util.formatBytes
 
@@ -69,7 +65,6 @@ class FileAdapter(
 
     inner class VH(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val icon: ImageView = itemView.findViewById(R.id.fileIcon)
-        private val thumbnail: ImageView = itemView.findViewById(R.id.fileThumbnail)
         private val name: TextView = itemView.findViewById(R.id.fileName)
         private val meta: TextView = itemView.findViewById(R.id.fileMeta)
         private val download: ImageView = itemView.findViewById(R.id.downloadButton)
@@ -97,39 +92,7 @@ class FileAdapter(
                 download.setOnClickListener { onDownload(item) }
             }
 
-            val ext = item.name.substringAfterLast('.', "").lowercase()
-            val isImage = item.type != "folder" && ext in listOf(
-                "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic"
-            )
-
-            if (isImage) {
-                icon.visibility = View.GONE
-                thumbnail.visibility = View.VISIBLE
-
-                val imageUrl = ApiClient.downloadUrl(item.id)
-                val token = ApiClient.accessToken()
-                val loadModel: Any = if (token.isNullOrBlank()) {
-                    imageUrl
-                } else {
-                    GlideUrl(
-                        imageUrl,
-                        LazyHeaders.Builder()
-                            .addHeader("Authorization", "Bearer $token")
-                            .build()
-                    )
-                }
-
-                Glide.with(itemView.context)
-                    .load(loadModel)
-                    .placeholder(R.drawable.bg_icon)
-                    .error(R.drawable.bg_icon)
-                    .centerCrop()
-                    .into(thumbnail)
-            } else {
-                thumbnail.visibility = View.GONE
-                icon.visibility = View.VISIBLE
-                icon.setImageResource(iconFor(item))
-            }
+            icon.setImageResource(iconFor(item))
 
             itemView.alpha = if (cutItemIds.contains(item.id)) 0.4f else 1.0f
             itemView.setBackgroundResource(

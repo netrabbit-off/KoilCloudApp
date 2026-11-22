@@ -8,6 +8,7 @@ import com.thekoil.koilcloud.auth.AuthManager
 import com.thekoil.koilcloud.auth.AuthResult
 import com.thekoil.koilcloud.auth.UnauthorizedException
 import com.thekoil.koilcloud.model.AuthResponse
+import com.thekoil.koilcloud.model.DownloadTicket
 import com.thekoil.koilcloud.model.FileItem
 import com.thekoil.koilcloud.model.FilesResponse
 import com.thekoil.koilcloud.model.UploadTicket
@@ -278,16 +279,34 @@ object ApiClient {
 
     // ==================== DOWNLOAD URL ====================
 
-    fun downloadUrl(fileId: String): String = "$baseUrl/files/$fileId/download"
-
-    // ==================== UPLOAD TO S3 ====================
-
     /**
-     * Полный цикл загрузки:
-     * 1. Запрос pre-signed URL у бэкенда
-     * 2. PUT файла напрямую в S3
-     * 3. Подтверждение загрузки на бэкенде
+     * Pre-signed GET URL для скачивания, предпросмотра и плеера.
+     * Запрос с Authorization, ответ — { download_url }.
      */
+    suspend fun getDownloadUrl(fileId: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val response = executeWithAuth { access ->
+                Request.Builder()
+                    .url("$baseUrl/files/$fileId/download/request")
+                    .addHeader("Authorization", "Bearer $access")
+                    .get()
+                    .build()
+            }
+            response.use { r ->
+                val text = r.body?.string().orEmpty()
+                android.util.Log.d("Download", "url: code=${r.code}, body=$text")
+                if (!r.isSuccessful) return@withContext null
+                val ticket = try { gson.fromJson(text, DownloadTicket::class.java) } catch (e: Exception) { null }
+                ticket?.downloadUrl
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("Download", "getDownloadUrl failed", e)
+            null
+        }
+    }
+
+    // ==================== UPLOAD ====================
+
     suspend fun uploadFile(
         context: Context,
         uri: Uri,
@@ -303,15 +322,12 @@ object ApiClient {
         }
         val mime = getMimeType(safeName)
 
-        // Шаг 1: pre-signed URL
         val ticket = requestUploadUrl(safeName, size, parentPath, mime)
             ?: return@withContext false
 
-        // Шаг 2: PUT в S3
         val uploaded = putToS3(context, uri, ticket.uploadUrl, mime, size, onProgress)
         if (!uploaded) return@withContext false
 
-        // Шаг 3: подтверждение
         confirmUpload(ticket.fileId)
     }
 

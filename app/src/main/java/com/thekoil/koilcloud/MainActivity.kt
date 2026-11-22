@@ -476,11 +476,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun downloadItem(item: FileItem) {
         lifecycleScope.launch {
-            if (!ApiClient.ensureAuthorized()) {
-                handleUnauthorized()
+            val url = ApiClient.getDownloadUrl(item.id)
+            if (url.isNullOrBlank()) {
+                Toast.makeText(this@MainActivity, "Не удалось получить ссылку", Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            val id = DownloadHelper.download(this@MainActivity, item.id, item.name)
+            val id = DownloadHelper.download(this@MainActivity, url, item.name)
             if (id == -1L) {
                 Toast.makeText(this@MainActivity, "Ошибка скачивания", Toast.LENGTH_SHORT).show()
             }

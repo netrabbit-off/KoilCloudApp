@@ -24,13 +24,6 @@
             android:layout_height="24dp"
             android:layout_gravity="center"
             app:tint="@color/text_primary" />
-
-        <ImageView
-            android:id="@+id/fileThumbnail"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:scaleType="centerCrop"
-            android:visibility="gone" />
     </FrameLayout>
 
     <LinearLayout
