@@ -14,20 +14,14 @@ import okio.source
 class ProgressRequestBody(
     private val context: Context,
     private val uri: Uri,
+    private val contentLength: Long,
     private val contentType: MediaType? = "application/octet-stream".toMediaTypeOrNull(),
     private val onProgress: (bytesWritten: Long, totalBytes: Long) -> Unit
 ) : RequestBody() {
 
-    private var totalBytes: Long = -1L
-
     override fun contentType(): MediaType? = contentType
 
-    override fun contentLength(): Long {
-        if (totalBytes == -1L) {
-            totalBytes = getFileSize(context, uri)
-        }
-        return totalBytes
-    }
+    override fun contentLength(): Long = contentLength
 
     override fun writeTo(sink: BufferedSink) {
         val countingSink = CountingSink(sink)
@@ -46,23 +40,7 @@ class ProgressRequestBody(
         override fun write(source: okio.Buffer, byteCount: Long) {
             super.write(source, byteCount)
             bytesWritten += byteCount
-            val total = contentLength()
-            onProgress(bytesWritten, total)
+            onProgress(bytesWritten, contentLength)
         }
-    }
-
-    private fun getFileSize(context: Context, uri: Uri): Long {
-        if (uri.scheme == "content") {
-            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val sizeIndex = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
-                    if (sizeIndex != -1) {
-                        val size = cursor.getLong(sizeIndex)
-                        if (size > 0) return size
-                    }
-                }
-            }
-        }
-        return -1L
     }
 }
