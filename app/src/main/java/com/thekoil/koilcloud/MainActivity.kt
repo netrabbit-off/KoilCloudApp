@@ -24,6 +24,7 @@ import com.thekoil.koilcloud.api.ApiClient
 import com.thekoil.koilcloud.auth.AuthManager
 import com.thekoil.koilcloud.auth.UnauthorizedException
 import com.thekoil.koilcloud.model.FileItem
+import com.thekoil.koilcloud.model.UploadResult
 import com.thekoil.koilcloud.ui.FileAdapter
 import com.thekoil.koilcloud.util.DownloadHelper
 import com.thekoil.koilcloud.util.formatBytes
@@ -521,9 +522,14 @@ class MainActivity : AppCompatActivity() {
     private fun refreshStorage() {
         lifecycleScope.launch {
             try {
-                val used = ApiClient.getUsedStorage()
-                val total = ApiClient.TOTAL_STORAGE_BYTES
-                val remaining = (total - used).coerceAtLeast(0)
+                val storage = ApiClient.getStorage()
+                if (storage == null) {
+                    android.util.Log.w("Storage", "null response")
+                    return@launch
+                }
+                val used = storage.used
+                val total = storage.total
+                val remaining = storage.free.coerceAtLeast(0)
 
                 findViewById<TextView>(R.id.storageRemaining).text = "${formatBytes(remaining)} free"
                 findViewById<TextView>(R.id.storageDetail).text = "${formatBytes(used)} / ${formatBytes(total)}"
@@ -596,10 +602,27 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             var success = 0
+            var storageFull = false
             for ((index, uri) in uris.withIndex()) {
                 progressToast.setText("Загрузка ${index + 1}/${uris.size}")
                 try {
-                    if (ApiClient.uploadFile(this@MainActivity, uri, currentPath)) success++
+                    when (val result = ApiClient.uploadFile(this@MainActivity, uri, currentPath)) {
+                        is UploadResult.Success -> success++
+                        is UploadResult.StorageFull -> {
+                            storageFull = true
+                            break
+                        }
+                        is UploadResult.NetworkError -> {
+                            Toast.makeText(this@MainActivity, "Нет соединения", Toast.LENGTH_SHORT).show()
+                            break
+                        }
+                        is UploadResult.SizeUnknown -> {
+                            Toast.makeText(this@MainActivity, "Не удалось определить размер файла", Toast.LENGTH_SHORT).show()
+                        }
+                        is UploadResult.Other -> {
+                            android.util.Log.e("Upload", "failed: ${result.error}")
+                        }
+                    }
                 } catch (e: UnauthorizedException) {
                     progressToast.cancel()
                     handleUnauthorized()
@@ -609,7 +632,13 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             progressToast.cancel()
-            Toast.makeText(this@MainActivity, "Загружено $success из ${uris.size}", Toast.LENGTH_LONG).show()
+
+            val message = when {
+                storageFull -> "Недостаточно места. Загружено $success из ${uris.size}"
+                success == uris.size -> "Загружено $success из ${uris.size}"
+                else -> "Загружено $success из ${uris.size}"
+            }
+            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
             loadFiles()
             refreshStorage()
         }

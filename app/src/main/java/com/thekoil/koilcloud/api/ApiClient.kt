@@ -11,6 +11,9 @@ import com.thekoil.koilcloud.model.AuthResponse
 import com.thekoil.koilcloud.model.DownloadTicket
 import com.thekoil.koilcloud.model.FileItem
 import com.thekoil.koilcloud.model.FilesResponse
+import com.thekoil.koilcloud.model.StorageInfo
+import com.thekoil.koilcloud.model.UploadRequestResult
+import com.thekoil.koilcloud.model.UploadResult
 import com.thekoil.koilcloud.model.UploadTicket
 import com.thekoil.koilcloud.util.ProgressRequestBody
 import com.thekoil.koilcloud.util.getMimeType
@@ -54,6 +57,27 @@ object ApiClient {
 
     fun authHeaders(): Map<String, String> =
         accessToken()?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap()
+
+    suspend fun getStorage(): StorageInfo? = withContext(Dispatchers.IO) {
+        try {
+            val response = executeWithAuth { access ->
+                Request.Builder()
+                    .url("$baseUrl/storage")
+                    .addHeader("Authorization", "Bearer $access")
+                    .get()
+                    .build()
+            }
+            response.use { r ->
+                val text = r.body?.string().orEmpty()
+                android.util.Log.d("Storage", "code=${r.code}, body=$text")
+                if (!r.isSuccessful) return@withContext null
+                try { gson.fromJson(text, StorageInfo::class.java) } catch (e: Exception) { null }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("Storage", "getStorage failed", e)
+            null
+        }
+    }
 
     // ==================== AUTH ====================
 
@@ -312,23 +336,31 @@ object ApiClient {
         uri: Uri,
         parentPath: String = "/",
         onProgress: ((bytesWritten: Long, totalBytes: Long) -> Unit)? = null
-    ): Boolean = withContext(Dispatchers.IO) {
-        val rawName = getFileName(context, uri) ?: return@withContext false
+    ): UploadResult = withContext(Dispatchers.IO) {
+        val rawName = getFileName(context, uri) ?: return@withContext UploadResult.Other("no_name")
         val safeName = rawName.replace("/", "_")
         val size = getFileSize(context, uri)
         if (size <= 0) {
             android.util.Log.e("Upload", "Cannot determine file size for $uri")
-            return@withContext false
+            return@withContext UploadResult.SizeUnknown
         }
         val mime = getMimeType(safeName)
 
-        val ticket = requestUploadUrl(safeName, size, parentPath, mime)
-            ?: return@withContext false
-
-        val uploaded = putToS3(context, uri, ticket.uploadUrl, mime, size, onProgress)
-        if (!uploaded) return@withContext false
-
-        confirmUpload(ticket.fileId)
+        when (val req = requestUploadUrl(safeName, size, parentPath, mime)) {
+            is UploadRequestResult.Failure -> {
+                return@withContext when (req.error) {
+                    "storage_full", "quota_exceeded" -> UploadResult.StorageFull
+                    "network" -> UploadResult.NetworkError
+                    else -> UploadResult.Other(req.error)
+                }
+            }
+            is UploadRequestResult.Success -> {
+                val uploaded = putToS3(context, uri, req.ticket.uploadUrl, mime, size, onProgress)
+                if (!uploaded) return@withContext UploadResult.Other("s3_failed")
+                val confirmed = confirmUpload(req.ticket.fileId)
+                return@withContext if (confirmed) UploadResult.Success else UploadResult.Other("confirm_failed")
+            }
+        }
     }
 
     private suspend fun requestUploadUrl(
@@ -336,7 +368,7 @@ object ApiClient {
         size: Long,
         path: String,
         mime: String
-    ): UploadTicket? = withContext(Dispatchers.IO) {
+    ): UploadRequestResult = withContext(Dispatchers.IO) {
         val trimmed = path.trim('/')
         val normalizedParent = if (trimmed.isEmpty()) "/" else "/$trimmed"
 
@@ -360,13 +392,18 @@ object ApiClient {
             response.use { r ->
                 val text = r.body?.string().orEmpty()
                 android.util.Log.d("Upload", "request: code=${r.code}, body=$text")
-                if (!r.isSuccessful) return@withContext null
-                try { gson.fromJson(text, UploadTicket::class.java) }
-                catch (e: Exception) { null }
+                if (!r.isSuccessful) {
+                    // пробуем вытащить error из JSON
+                    val err = try { gson.fromJson(text, com.google.gson.JsonObject::class.java)?.get("error")?.asString } catch (e: Exception) { null }
+                    return@withContext UploadRequestResult.Failure(err)
+                }
+                val ticket = try { gson.fromJson(text, UploadTicket::class.java) } catch (e: Exception) { null }
+                if (ticket == null) UploadRequestResult.Failure(null)
+                else UploadRequestResult.Success(ticket)
             }
         } catch (e: Exception) {
             android.util.Log.e("Upload", "request failed", e)
-            null
+            UploadRequestResult.Failure("network")
         }
     }
 
