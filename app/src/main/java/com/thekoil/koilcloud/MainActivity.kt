@@ -42,6 +42,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var cancelCutButton: ImageView
     private lateinit var clearSelectionButton: ImageView
     private lateinit var menuButton: ImageView
+    private lateinit var uploadProgressContainer: View
+    private lateinit var uploadProgressBar: ProgressBar
+    private lateinit var uploadProgressText: TextView
 
     private var currentPath: String = "/"
     private var loadingJob: Job? = null
@@ -79,6 +82,9 @@ class MainActivity : AppCompatActivity() {
         clearSelectionButton = findViewById(R.id.clearSelectionButton)
         menuButton = findViewById(R.id.menuButton)
         breadcrumbs = findViewById(R.id.breadcrumbs)
+        uploadProgressContainer = findViewById(R.id.uploadProgressContainer)
+        uploadProgressBar = findViewById(R.id.uploadProgressBar)
+        uploadProgressText = findViewById(R.id.uploadProgressText)
 
         adapter = FileAdapter(
             onPreview = { item -> handlePreview(item) },
@@ -124,6 +130,24 @@ class MainActivity : AppCompatActivity() {
             }
             loadFiles()
             refreshStorage()
+        }
+    }
+
+    private fun showUploadProgress() {
+        uploadProgressContainer.visibility = View.VISIBLE
+        uploadProgressBar.progress = 0
+        uploadProgressText.text = "0%"
+    }
+
+    private fun hideUploadProgress() {
+        uploadProgressContainer.visibility = View.GONE
+    }
+
+    private fun updateUploadProgress(written: Long, total: Long, index: Int, count: Int) {
+        runOnUiThread {
+            val percent = if (total > 0) ((written * 100) / total).toInt().coerceIn(0, 100) else 0
+            uploadProgressBar.progress = percent
+            uploadProgressText.text = "Файл ${index + 1}/$count · $percent% (${formatBytes(written)} / ${formatBytes(total)})"
         }
     }
 
@@ -597,16 +621,22 @@ class MainActivity : AppCompatActivity() {
 
     private fun uploadFiles(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        val progressToast = Toast.makeText(this, "Загрузка 0/${uris.size}", Toast.LENGTH_LONG)
-        progressToast.show()
+        showUploadProgress()
 
         lifecycleScope.launch {
             var success = 0
             var storageFull = false
             for ((index, uri) in uris.withIndex()) {
-                progressToast.setText("Загрузка ${index + 1}/${uris.size}")
+                updateUploadProgress(0, 1, index, uris.size)
                 try {
-                    when (val result = ApiClient.uploadFile(this@MainActivity, uri, currentPath)) {
+                    when (val result = ApiClient.uploadFile(
+                        context = this@MainActivity,
+                        uri = uri,
+                        parentPath = currentPath,
+                        onProgress = { written, total ->
+                            updateUploadProgress(written, total, index, uris.size)
+                        }
+                    )) {
                         is UploadResult.Success -> success++
                         is UploadResult.StorageFull -> {
                             storageFull = true
@@ -624,18 +654,17 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 } catch (e: UnauthorizedException) {
-                    progressToast.cancel()
+                    hideUploadProgress()
                     handleUnauthorized()
                     return@launch
                 } catch (e: Exception) {
                     android.util.Log.e("Upload", "Failed: $uri", e)
                 }
             }
-            progressToast.cancel()
+            hideUploadProgress()
 
             val message = when {
                 storageFull -> "Недостаточно места. Загружено $success из ${uris.size}"
-                success == uris.size -> "Загружено $success из ${uris.size}"
                 else -> "Загружено $success из ${uris.size}"
             }
             Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()

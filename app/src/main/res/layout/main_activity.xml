@@ -175,6 +175,14 @@
                     android:textSize="13sp" />
             </LinearLayout>
 
+            <ProgressBar
+                android:id="@+id/loading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="16dp"
+                android:visibility="gone" />
+            
             <!-- Section header -->
             <LinearLayout
                 android:layout_width="match_parent"
@@ -193,20 +201,42 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
+            <!-- Upload progress -->
+            <LinearLayout
+                android:id="@+id/uploadProgressContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginBottom="16dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/uploadProgressText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text=""
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"
+                    android:layout_marginBottom="4dp" />
+
+                <ProgressBar
+                    android:id="@+id/uploadProgressBar"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="6dp"
+                    android:progressDrawable="@drawable/progress_bar"
+                    android:max="100"
+                    android:progress="0" />
+            </LinearLayout>
+
+            <!-- Список файлов -->
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/filesList"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:nestedScrollingEnabled="false" />
 
-            <ProgressBar
-                android:id="@+id/loading"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="16dp"
-                android:visibility="gone" />
-
+            <!-- Пусто -->
             <TextView
                 android:id="@+id/emptyText"
                 android:layout_width="match_parent"
