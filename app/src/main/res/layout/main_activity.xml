@@ -163,7 +163,7 @@
                     android:layout_height="6dp"
                     android:progressDrawable="@drawable/progress_bar"
                     android:max="100"
-                    android:progress="37" />
+                    android:progress="0" />
 
                 <TextView
                     android:id="@+id/storageDetail"
@@ -175,14 +175,6 @@
                     android:textSize="13sp" />
             </LinearLayout>
 
-            <ProgressBar
-                android:id="@+id/loading"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="16dp"
-                android:visibility="gone" />
-            
             <!-- Section header -->
             <LinearLayout
                 android:layout_width="match_parent"
@@ -236,6 +228,15 @@
                 android:layout_height="wrap_content"
                 android:nestedScrollingEnabled="false" />
 
+            <!-- Loading списка -->
+            <ProgressBar
+                android:id="@+id/loading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="16dp"
+                android:visibility="gone" />
+
             <!-- Пусто -->
             <TextView
                 android:id="@+id/emptyText"
@@ -243,7 +244,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
                 android:gravity="center"
-                android:text="No files"
+                android:text="Папка пуста"
                 android:textColor="@color/text_tertiary"
                 android:textSize="14sp"
                 android:visibility="gone" />
