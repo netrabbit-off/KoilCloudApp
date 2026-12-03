@@ -11,6 +11,7 @@ import com.thekoil.koilcloud.model.AuthResponse
 import com.thekoil.koilcloud.model.DownloadTicket
 import com.thekoil.koilcloud.model.FileItem
 import com.thekoil.koilcloud.model.FilesResponse
+import com.thekoil.koilcloud.model.FolderZipTicket
 import com.thekoil.koilcloud.model.StorageInfo
 import com.thekoil.koilcloud.model.UploadRequestResult
 import com.thekoil.koilcloud.model.UploadResult
@@ -502,6 +503,28 @@ object ApiClient {
             } catch (_: Exception) {}
         }
         return -1L
+    }
+
+    suspend fun getFolderZipUrl(folderId: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val response = executeWithAuth { access ->
+                Request.Builder()
+                    .url("$baseUrl/folders/$folderId/download/zip/request")
+                    .addHeader("Authorization", "Bearer $access")
+                    .get()
+                    .build()
+            }
+            response.use { r ->
+                val text = r.body?.string().orEmpty()
+                android.util.Log.d("Zip", "request: code=${r.code}, body=$text")
+                if (!r.isSuccessful) return@withContext null
+                val ticket = try { gson.fromJson(text, FolderZipTicket::class.java) } catch (e: Exception) { null }
+                ticket?.downloadUrl
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("Zip", "getFolderZipUrl failed", e)
+            null
+        }
     }
 
     // ==================== CREATE FOLDER ====================

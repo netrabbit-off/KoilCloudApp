@@ -251,6 +251,18 @@ class MainActivity : AppCompatActivity() {
         val view = layoutInflater.inflate(R.layout.sheet_selection_actions, null)
         dialog.setContentView(view)
 
+        val singleFolder = selectedItems.size == 1 && selectedItems.values.first().type == "folder"
+        val zipView = view.findViewById<View>(R.id.selDownloadZip)
+        if (singleFolder) {
+            zipView.visibility = View.VISIBLE
+            zipView.setOnClickListener {
+                dialog.dismiss()
+                downloadFolderZip(selectedItems.values.first())
+            }
+        } else {
+            zipView.visibility = View.GONE
+        }
+
         val single = selectedItems.size == 1
         val singleItem = if (single) selectedItems.values.firstOrNull() else null
         val renameView = view.findViewById<View>(R.id.selRename)
@@ -296,6 +308,21 @@ class MainActivity : AppCompatActivity() {
         }
 
         dialog.show()
+    }
+
+    private fun downloadFolderZip(folder: FileItem) {
+        lifecycleScope.launch {
+            val url = ApiClient.getFolderZipUrl(folder.id)
+            if (url.isNullOrBlank()) {
+                Toast.makeText(this@MainActivity, "Не удалось получить ссылку", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val fileName = "${folder.name}.zip"
+            val id = DownloadHelper.download(this@MainActivity, url, fileName)
+            if (id == -1L) {
+                Toast.makeText(this@MainActivity, "Ошибка скачивания", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     // ---------- CUT / PASTE ----------
