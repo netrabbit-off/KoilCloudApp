@@ -80,6 +80,17 @@ object ApiClient {
         }
     }
 
+    suspend fun togglePublic(id: String): Boolean = withContext(Dispatchers.IO) {
+        val response = executeWithAuth { access ->
+            Request.Builder()
+                .url("$baseUrl/toggle_public/$id")
+                .addHeader("Authorization", "Bearer $access")
+                .get()
+                .build()
+        }
+        response.use { it.isSuccessful }
+    }
+
     // ==================== AUTH ====================
 
     suspend fun login(login: String, password: String): AuthResult = withContext(Dispatchers.IO) {

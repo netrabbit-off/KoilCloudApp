@@ -251,22 +251,24 @@ class MainActivity : AppCompatActivity() {
         val view = layoutInflater.inflate(R.layout.sheet_selection_actions, null)
         dialog.setContentView(view)
 
-        val singleFolder = selectedItems.size == 1 && selectedItems.values.first().type == "folder"
+        val single = selectedItems.size == 1
+        val singleItem = if (single) selectedItems.values.firstOrNull() else null
+
+        // Скачать ZIP — только для одной папки
+        val singleFolder = single && singleItem?.type == "folder"
         val zipView = view.findViewById<View>(R.id.selDownloadZip)
-        if (singleFolder) {
+        if (singleFolder && singleItem != null) {
             zipView.visibility = View.VISIBLE
             zipView.setOnClickListener {
                 dialog.dismiss()
-                downloadFolderZip(selectedItems.values.first())
+                downloadFolderZip(singleItem)
             }
         } else {
             zipView.visibility = View.GONE
         }
 
-        val single = selectedItems.size == 1
-        val singleItem = if (single) selectedItems.values.firstOrNull() else null
+        // Переименовать — для одного элемента (файл или папка)
         val renameView = view.findViewById<View>(R.id.selRename)
-
         if (single && singleItem != null) {
             renameView.visibility = View.VISIBLE
             renameView.setOnClickListener {
@@ -275,6 +277,34 @@ class MainActivity : AppCompatActivity() {
             }
         } else {
             renameView.visibility = View.GONE
+        }
+
+        // Публичность и копирование ссылки — только для одного файла
+        val singleFile = single && singleItem?.type == "file"
+        val togglePublicView = view.findViewById<View>(R.id.selTogglePublic)
+        val togglePublicText = view.findViewById<TextView>(R.id.selTogglePublicText)
+        val copyLinkView = view.findViewById<View>(R.id.selCopyLink)
+
+        if (singleFile && singleItem != null) {
+            togglePublicView.visibility = View.VISIBLE
+            togglePublicText.text = if (singleItem.isPublic) "Сделать приватным" else "Сделать публичным"
+            togglePublicView.setOnClickListener {
+                dialog.dismiss()
+                togglePublic(singleItem)
+            }
+
+            if (singleItem.isPublic) {
+                copyLinkView.visibility = View.VISIBLE
+                copyLinkView.setOnClickListener {
+                    dialog.dismiss()
+                    copyPublicLink(singleItem)
+                }
+            } else {
+                copyLinkView.visibility = View.GONE
+            }
+        } else {
+            togglePublicView.visibility = View.GONE
+            copyLinkView.visibility = View.GONE
         }
 
         // Выделить всё — только если есть что выделять и не всё выделено
@@ -323,6 +353,29 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this@MainActivity, "Ошибка скачивания", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    private fun togglePublic(item: FileItem) {
+        lifecycleScope.launch {
+            try {
+                if (ApiClient.togglePublic(item.id)) {
+                    Toast.makeText(this@MainActivity, "Готово", Toast.LENGTH_SHORT).show()
+                    clearSelection()
+                    loadFiles()
+                } else {
+                    Toast.makeText(this@MainActivity, "Ошибка", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: UnauthorizedException) {
+                handleUnauthorized()
+            }
+        }
+    }
+
+    private fun copyPublicLink(item: FileItem) {
+        val url = "${ApiClient.baseUrl}/public/files/${item.id}"
+        val clipboard = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("KoilCloud link", url))
+        Toast.makeText(this, "Ссылка скопирована", Toast.LENGTH_SHORT).show()
     }
 
     // ---------- CUT / PASTE ----------
